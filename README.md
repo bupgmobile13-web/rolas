@@ -18,14 +18,14 @@ Shizuku harus dijalankan dalam mode Magisk Root. Aplikasi menolak memulai mix ji
 6. Buka tab **Actions** → **Extract DBX project ZIP** → **Run workflow**.
 7. Tunggu workflow ekstraksi selesai hijau. Source Android akan berada langsung di root repository. Workflow sengaja tidak menimpa folder `.github`, agar tidak membutuhkan izin khusus untuk mengubah workflow melalui `GITHUB_TOKEN`.
 8. Buka **Actions** → **DBX Android Debug Build** → **Run workflow**.
-9. Jika build hijau, buka hasil run → **Artifacts** → **DBX-PoC-debug** untuk mengambil APK.
+9. Jika build hijau, buka hasil run → **Artifacts** → **DBX-PoC-debug** untuk mengambil APK. Jika gagal, unduh **DBX-build-diagnostics**; di dalamnya ada log Gradle/SDK dan laporan build.
 
 Jangan menjalankan build sebelum ekstraksi selesai. Ekstraksi dan build adalah dua workflow terpisah.
 
 ## Konfigurasi build
 
 - JDK 17
-- Gradle 8.2.1
+- Gradle 8.2.1 (disediakan workflow diagnostik)
 - Android SDK Platform 34
 - Android Build Tools 34.0.0
 - Task: `:app:assembleDebug`
