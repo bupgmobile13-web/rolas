@@ -1,0 +1,69 @@
+name: Extract DBX project ZIP
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate and extract project ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          zips=( *.zip )
+          if [ "${#zips[@]}" -eq 0 ]; then
+            echo "ERROR: Tidak ada ZIP proyek di root repository."
+            exit 1
+          fi
+          if [ "${#zips[@]}" -ne 1 ]; then
+            printf 'ERROR: Ditemukan %s file ZIP. Sisakan satu ZIP proyek saja.\n' "${#zips[@]}"
+            printf ' - %s\n' "${zips[@]}"
+            exit 1
+          fi
+
+          zipfile="${zips[0]}"
+          unzip -tq "$zipfile"
+          tmp="$RUNNER_TEMP/dbx-extract"
+          rm -rf "$tmp"
+          mkdir -p "$tmp"
+          unzip -q "$GITHUB_WORKSPACE/$zipfile" -d "$tmp"
+
+          settings_file="$(find "$tmp" -type f \( -name settings.gradle.kts -o -name settings.gradle \) -print -quit)"
+          if [ -z "$settings_file" ]; then
+            echo "ERROR: ZIP tidak berisi settings.gradle(.kts). Struktur proyek tidak dikenali."
+            exit 1
+          fi
+          project_root="$(dirname "$settings_file")"
+          if [ ! -f "$project_root/app/build.gradle.kts" ] || [ ! -f "$project_root/app/src/main/AndroidManifest.xml" ]; then
+            echo "ERROR: Struktur Android tidak lengkap: app/build.gradle.kts atau AndroidManifest.xml tidak ditemukan."
+            exit 1
+          fi
+
+          # Jangan menimpa workflow yang sudah dipasang di repository.
+          # GITHUB_TOKEN tidak diberi izin workflow secara default.
+          rsync -a --exclude='.github/' --exclude='.git/' "$project_root/" "$GITHUB_WORKSPACE/"
+          rm -f "$zipfile"
+
+      - name: Commit extracted project files
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Tidak ada perubahan source untuk di-commit."
+            exit 0
+          fi
+          git commit -m "Extract DBX Android project source"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
