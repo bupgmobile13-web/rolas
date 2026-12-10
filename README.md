@@ -1,6 +1,6 @@
-# DBX PoC v0.12
+# DBX PoC v0.13
 
-Proyek Android untuk pengujian AudioPolicy, capture playback melalui Remote Submix, Master Rec, dan Master Monitor.
+Proyek Android untuk pengujian AudioPolicy, capture playback melalui Remote Submix, Master Rec, dan Master Monitor. Versi ini menambahkan izin runtime RECORD_AUDIO dan penanganan tulis AudioTrack yang tidak membuang blok parsial.
 
 ## Catatan status routing
 
@@ -29,3 +29,12 @@ Jangan menjalankan build sebelum ekstraksi selesai. Ekstraksi dan build adalah d
 - Android SDK Platform 34
 - Android Build Tools 34.0.0
 - Task: `:app:assembleDebug`
+
+## Perubahan v0.13
+
+- Menambahkan deklarasi dan permintaan izin runtime `RECORD_AUDIO`; tanpa ini `AudioRecord` mic tidak dapat dibuka.
+- Memperbesar blok pemrosesan dari 10 ms menjadi 20 ms untuk mengurangi risiko underrun akibat jitter thread.
+- Mengganti penulisan monitor non-blocking yang dapat membuang sisa blok dengan penulisan blocking sampai seluruh blok terkirim.
+- Menonaktifkan permintaan performance mode low-latency pada track monitor agar tidak memaksa jalur berbuffer sangat kecil pada perangkat yang belum tentu stabil.
+
+Catatan: perubahan ini menargetkan gejala mic tidak masuk dan audio monitor patah-patah. Ini belum mengimplementasikan pengalihan playback eksklusif; `LOOP_BACK` masih capture Remote Submix.

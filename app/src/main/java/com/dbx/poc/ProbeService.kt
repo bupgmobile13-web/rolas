@@ -19,8 +19,8 @@ import android.os.SystemClock
 import java.lang.reflect.InvocationTargetException
 
 private const val SR = 48000
-private const val FRAMES = 480 // 10 ms per putaran
-private const val POLL = 25    // cek headset tiap 25 putaran (~250 ms)
+private const val FRAMES = 960 // 20 ms per putaran: buffer lebih tahan jitter scheduler
+private const val POLL = 12    // cek headset tiap 12 putaran (~240 ms)
 
 private fun clip16(x: Float): Short =
     (if (x > 32767f) 32767f else if (x < -32768f) -32768f else x).toInt().toShort()
@@ -182,7 +182,7 @@ private class MicGate(private val am: AudioManager, private val cands: IntArray)
             val a = Math.abs(out[i].toInt())
             if (a > pk) pk = a
         }
-        if (++blk >= 100) { // ~1 detik
+        if (++blk >= 50) { // ~1 detik pada blok 20 ms
             peak = pk
             pk = 0
             blk = 0
@@ -261,9 +261,8 @@ private class MonitorFeed(private val am: AudioManager) {
         val t = AudioTrack.Builder()
             .setAudioAttributes(attr)
             .setAudioFormat(fmt)
-            .setBufferSizeInBytes(maxOf(minBuf, FRAMES * 4 * 3))
+            .setBufferSizeInBytes(maxOf(minBuf, FRAMES * 4 * 4))
             .setTransferMode(AudioTrack.MODE_STREAM)
-            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
             .build()
         try {
             if (t.state != AudioTrack.STATE_INITIALIZED) {
@@ -285,10 +284,18 @@ private class MonitorFeed(private val am: AudioManager) {
 
     fun write(buf: ShortArray) {
         val t = track ?: return
-        if (t.write(buf, 0, buf.size, AudioTrack.WRITE_NON_BLOCKING) < 0) {
-            close()
-            devId = Int.MIN_VALUE // bangun ulang pada update() berikutnya
-            state = "terputus, membuka ulang"
+        // Jangan buang sisa blok: WRITE_NON_BLOCKING sebelumnya bisa menerima sebagian
+        // sampel saja, lalu sisanya hilang dan terdengar patah-patah.
+        var off = 0
+        while (off < buf.size) {
+            val w = t.write(buf, off, buf.size - off, AudioTrack.WRITE_BLOCKING)
+            if (w <= 0) {
+                close()
+                devId = Int.MIN_VALUE // bangun ulang pada update() berikutnya
+                state = "write monitor gagal ($w), membuka ulang"
+                return
+            }
+            off += w
         }
     }
 
@@ -819,6 +826,7 @@ class ProbeService(private val ctx: Context?) : Binder() {
         }
 
         log.appendLine("OK     8. Capture/mix berjalan (BUKAN bukti soundcard virtual eksklusif)")
+        log.appendLine("       Blok audio = ${FRAMES} frame (${FRAMES * 1000 / SR} ms); output monitor memakai write blocking agar blok parsial tidak dibuang.")
         log.appendLine("       PERINGATAN: LOOP_BACK menangkap audio; firmware dapat tetap memutar sumber asli.")
         log.appendLine("       Master Rec  -> " +
             (if (api33) "hanya uid $uid" else "preset ${presetList.joinToString("+") { Hw.namaSumber(it) }}") +
@@ -885,7 +893,6 @@ class ProbeService(private val ctx: Context?) : Binder() {
             .setAudioFormat(fmt)
             .setBufferSizeInBytes(maxOf(minBuf, FRAMES * 4 * 4))
             .setTransferMode(AudioTrack.MODE_STREAM)
-            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
             .build()
         try {
             if (t.state != AudioTrack.STATE_INITIALIZED) {

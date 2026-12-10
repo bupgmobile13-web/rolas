@@ -4,6 +4,7 @@
 
 package com.dbx.poc
 
+import android.Manifest
 import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
@@ -49,6 +50,7 @@ class MainActivity : Activity() {
     private lateinit var tvMon: TextView
     private lateinit var audio: AudioManager
     private val reqCode = 100
+    private val audioPermReqCode = 101
     private var remote: IBinder? = null
     private var pending: Int? = null
     private val liveExec = Executors.newSingleThreadExecutor()
@@ -334,6 +336,35 @@ class MainActivity : Activity() {
     }
 
     private fun minta(code: Int) {
+        // AudioRecord memerlukan izin RECORD_AUDIO yang sebelumnya belum diminta aplikasi.
+        // Tanpa izin ini MicGate gagal membuka mic, walaupun service berjalan sebagai root.
+        if (code == 2 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pending = code
+            say("Meminta izin mikrofon Android...")
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), audioPermReqCode)
+            return
+        }
+        mintaShizuku(code)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int, permissions: Array<out String>, grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == audioPermReqCode) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                val next = pending ?: 2
+                pending = null
+                say("Izin mikrofon diberikan.")
+                mintaShizuku(next)
+            } else {
+                pending = null
+                say("Izin mikrofon ditolak. Master Rec tidak dapat membaca mic.")
+            }
+        }
+    }
+
+    private fun mintaShizuku(code: Int) {
         if (!Shizuku.pingBinder()) {
             say("Shizuku belum berjalan. Buka app Shizuku dan start dulu.")
             return
